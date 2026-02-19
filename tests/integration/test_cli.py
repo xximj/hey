@@ -1,4 +1,6 @@
+import io
 import json
+import sys
 from unittest.mock import MagicMock, patch
 import pytest
 
@@ -70,3 +72,74 @@ def test_missing_config_shows_error(monkeypatch, capsys, tmp_path):
 
     captured = capsys.readouterr()
     assert "hey set config" in captured.err
+
+
+# --- Render integration tests ---
+
+
+@patch("hey_cli.api.OpenAI")
+def test_piped_output_no_ansi_codes(
+    mock_openai_cls, monkeypatch, capsys, tmp_path
+):
+    """When stdout is piped, output MUST contain zero ANSI escape codes."""
+    client = MagicMock()
+    mock_openai_cls.return_value = client
+    choice = MagicMock()
+    choice.message.content = "## Heading\n**bold** and `code`"
+    completion = MagicMock()
+    completion.choices = [choice]
+    client.chat.completions.create.return_value = completion
+
+    config_path = str(tmp_path / "config.json")
+    monkeypatch.setattr("hey_cli.config.DEFAULT_CONFIG_PATH", config_path)
+    monkeypatch.setattr("hey_cli.main.CONFIG_PATH", config_path)
+    with open(config_path, "w") as f:
+        json.dump({"api_key": "sk-test", "model": "gpt-4o"}, f)
+
+    monkeypatch.setattr("sys.stdin", MagicMock(isatty=lambda: True))
+    # Simulate piped stdout (not a tty)
+    monkeypatch.setattr("sys.stdout", io.StringIO())
+    monkeypatch.delenv("FORCE_COLOR", raising=False)
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setattr("sys.argv", ["hey", "test"])
+
+    from hey_cli.main import main
+    main()
+
+    output = sys.stdout.getvalue()
+    assert "\x1b" not in output
+    assert "Heading" in output
+    assert "bold" in output
+
+
+@patch("hey_cli.api.OpenAI")
+def test_terminal_output_has_ansi_codes(
+    mock_openai_cls, monkeypatch, capsys, tmp_path
+):
+    """When stdout is a terminal, Markdown MUST be rendered with ANSI codes."""
+    client = MagicMock()
+    mock_openai_cls.return_value = client
+    choice = MagicMock()
+    choice.message.content = "## Heading\n**bold** text"
+    completion = MagicMock()
+    completion.choices = [choice]
+    client.chat.completions.create.return_value = completion
+
+    config_path = str(tmp_path / "config.json")
+    monkeypatch.setattr("hey_cli.config.DEFAULT_CONFIG_PATH", config_path)
+    monkeypatch.setattr("hey_cli.main.CONFIG_PATH", config_path)
+    with open(config_path, "w") as f:
+        json.dump({"api_key": "sk-test", "model": "gpt-4o"}, f)
+
+    monkeypatch.setattr("sys.stdin", MagicMock(isatty=lambda: True))
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setattr("sys.argv", ["hey", "test"])
+
+    from hey_cli.main import main
+    main()
+
+    captured = capsys.readouterr()
+    assert "\x1b[1m" in captured.out  # bold ANSI code
+    assert "Heading" in captured.out
+    assert "##" not in captured.out

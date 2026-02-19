@@ -78,7 +78,8 @@ def _run_prompt(prompt):
         )
         sys.exit(1)
 
-    print(answer)
+    from hey_cli.render import render
+    print(render(answer))
 
 
 def _build_user_message(prompt, context=None):
