@@ -23,9 +23,9 @@
 
 **Purpose**: Project initialization and directory structure
 
-- [ ] T001 Create directory structure: `src/hey_cli/`, `tests/unit/`, `tests/integration/` per plan.md
-- [ ] T002 Create `pyproject.toml` with project metadata, `openai>=2.0.0` dependency, `pytest`/`pytest-cov` dev dependencies, and `hey = "hey_cli.main:main"` entry point
-- [ ] T003 [P] Create `src/hey_cli/__init__.py` and `tests/__init__.py` package init files
+- [x] T001 Create directory structure: `src/hey_cli/`, `tests/unit/`, `tests/integration/` per plan.md
+- [x] T002 Create `pyproject.toml` with project metadata, `openai>=2.0.0` dependency, `pytest`/`pytest-cov` dev dependencies, and `hey = "hey_cli.main:main"` entry point
+- [x] T003 [P] Create `src/hey_cli/__init__.py` and `tests/__init__.py` package init files
 
 ---
 
@@ -37,16 +37,16 @@
 
 ### Tests (write FIRST, ensure they FAIL)
 
-- [ ] T004 [P] Write unit tests for config load/save in `tests/unit/test_config.py`: test loading existing config, loading missing file, loading corrupt JSON, saving config creates directory and file
-- [ ] T005 [P] Write unit tests for spinner in `tests/unit/test_spinner.py`: test start/stop lifecycle, verify output goes to stderr only, verify spinner clears line on stop
-- [ ] T006 [P] Write unit tests for API wrapper in `tests/unit/test_api.py`: test successful completion call with mocked OpenAI client, test extracting answer from response, test empty response handling
+- [x] T004 [P] Write unit tests for config load/save in `tests/unit/test_config.py`: test loading existing config, loading missing file, loading corrupt JSON, saving config creates directory and file
+- [x] T005 [P] Write unit tests for spinner in `tests/unit/test_spinner.py`: test start/stop lifecycle, verify output goes to stderr only, verify spinner clears line on stop
+- [x] T006 [P] Write unit tests for API wrapper in `tests/unit/test_api.py`: test successful completion call with mocked OpenAI client, test extracting answer from response, test empty response handling
 
 ### Implementation
 
-- [ ] T007 Implement `load_config()` and `save_config()` functions in `src/hey_cli/config.py`: read/write `~/.config/hey/config.json` using stdlib `json`, create directory with `os.makedirs`, handle `FileNotFoundError` and `JSONDecodeError` (pass T004 tests)
-- [ ] T008 [P] Implement `Spinner` class in `src/hey_cli/spinner.py`: threaded daemon with braille characters on `sys.stderr`, `start()`/`stop()` methods, `threading.Event` for signaling, clear line on stop (pass T005 tests)
-- [ ] T009 [P] Implement `ask()` function in `src/hey_cli/api.py`: accept config dict and messages list, lazy `from openai import OpenAI`, call `client.chat.completions.create()`, return `completion.choices[0].message.content`, handle empty response (pass T006 tests)
-- [ ] T010 Create `main()` entry point in `src/hey_cli/main.py`: parse `sys.argv`, show usage message if no args, route `set config` to config flow, route everything else to prompt flow (stub prompt flow for now)
+- [x] T007 Implement `load_config()` and `save_config()` functions in `src/hey_cli/config.py`: read/write `~/.config/hey/config.json` using stdlib `json`, create directory with `os.makedirs`, handle `FileNotFoundError` and `JSONDecodeError` (pass T004 tests)
+- [x] T008 [P] Implement `Spinner` class in `src/hey_cli/spinner.py`: threaded daemon with braille characters on `sys.stderr`, `start()`/`stop()` methods, `threading.Event` for signaling, clear line on stop (pass T005 tests)
+- [x] T009 [P] Implement `ask()` function in `src/hey_cli/api.py`: accept config dict and messages list, lazy `from openai import OpenAI`, call `client.chat.completions.create()`, return `completion.choices[0].message.content`, handle empty response (pass T006 tests)
+- [x] T010 Create `main()` entry point in `src/hey_cli/main.py`: parse `sys.argv`, show usage message if no args, route `set config` to config flow, route everything else to prompt flow (stub prompt flow for now)
 
 **Checkpoint**: Foundation ready — all modules importable, tests pass, `hey` command resolves but prompt flow is stubbed
 
@@ -62,14 +62,14 @@
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T011 [P] [US1] Write integration test for core prompt flow in `tests/integration/test_cli.py`: mock OpenAI client, invoke `main()` with args, assert only answer text on stdout, assert spinner appeared on stderr, assert exit code 0
-- [ ] T012 [P] [US1] Write test for missing config error in `tests/integration/test_cli.py`: invoke `main()` with no config file, assert stderr contains "hey set config", assert exit code 1
+- [x] T011 [P] [US1] Write integration test for core prompt flow in `tests/integration/test_cli.py`: mock OpenAI client, invoke `main()` with args, assert only answer text on stdout, assert spinner appeared on stderr, assert exit code 0
+- [x] T012 [P] [US1] Write test for missing config error in `tests/integration/test_cli.py`: invoke `main()` with no config file, assert stderr contains "hey set config", assert exit code 1
 
 ### Implementation for User Story 1
 
-- [ ] T013 [US1] Wire prompt flow in `src/hey_cli/main.py`: load config, validate API key exists, start spinner, build messages list (system prompt + user prompt), call `api.ask()`, stop spinner, print answer to stdout
-- [ ] T014 [US1] Add missing-config error path in `src/hey_cli/main.py`: if no config or no `api_key`, print "Error: No API key configured. Run \"hey set config\" to set up." to stderr, exit 1 (FR-010)
-- [ ] T015 [US1] Add API and network error handling in `src/hey_cli/main.py`: catch `openai.AuthenticationError` → "Invalid API key" message, catch connection errors → "Could not reach OpenAI API" message, catch generic API errors → human-readable stderr message (FR-011)
+- [x] T013 [US1] Wire prompt flow in `src/hey_cli/main.py`: load config, validate API key exists, start spinner, build messages list (system prompt + user prompt), call `api.ask()`, stop spinner, print answer to stdout
+- [x] T014 [US1] Add missing-config error path in `src/hey_cli/main.py`: if no config or no `api_key`, print "Error: No API key configured. Run \"hey set config\" to set up." to stderr, exit 1 (FR-010)
+- [x] T015 [US1] Add API and network error handling in `src/hey_cli/main.py`: catch `openai.AuthenticationError` → "Invalid API key" message, catch connection errors → "Could not reach OpenAI API" message, catch generic API errors → human-readable stderr message (FR-011)
 
 **Checkpoint**: `hey <prompt>` works end-to-end with valid config. Errors handled. MVP functional.
 
@@ -85,13 +85,13 @@
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T016 [P] [US2] Write test for stdin detection and piped input in `tests/unit/test_main.py`: mock `sys.stdin.isatty()` returning `False`, mock `sys.stdin.read()`, verify piped content is included in messages sent to API
-- [ ] T017 [P] [US2] Write test for empty stdin fallback in `tests/unit/test_main.py`: mock `sys.stdin.isatty()` returning `False` with empty string, verify graceful fallback (no crash, proceeds without context)
+- [x] T016 [P] [US2] Write test for stdin detection and piped input in `tests/unit/test_main.py`: mock `sys.stdin.isatty()` returning `False`, mock `sys.stdin.read()`, verify piped content is included in messages sent to API
+- [x] T017 [P] [US2] Write test for empty stdin fallback in `tests/unit/test_main.py`: mock `sys.stdin.isatty()` returning `False` with empty string, verify graceful fallback (no crash, proceeds without context)
 
 ### Implementation for User Story 2
 
-- [ ] T018 [US2] Add stdin detection in `src/hey_cli/main.py`: check `sys.stdin.isatty()`, if `False` read `sys.stdin.read()` as terminal context, prepend to user message with "Recent terminal context:\n" delimiter per contracts/cli-interface.md
-- [ ] T019 [US2] Handle empty piped stdin in `src/hey_cli/main.py`: if piped stdin is empty or whitespace-only, proceed without context (do not crash)
+- [x] T018 [US2] Add stdin detection in `src/hey_cli/main.py`: check `sys.stdin.isatty()`, if `False` read `sys.stdin.read()` as terminal context, prepend to user message with "Recent terminal context:\n" delimiter per contracts/cli-interface.md
+- [x] T019 [US2] Handle empty piped stdin in `src/hey_cli/main.py`: if piped stdin is empty or whitespace-only, proceed without context (do not crash)
 
 **Checkpoint**: `cat file | hey explain this` works. Empty pipes handled gracefully.
 
@@ -107,12 +107,12 @@
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T020 [P] [US3] Write tests for interactive config in `tests/unit/test_config.py`: mock `input()` calls, test new config creation (no existing file), test updating existing config (shows current values), test config file written with correct JSON structure
+- [x] T020 [P] [US3] Write tests for interactive config in `tests/unit/test_config.py`: mock `input()` calls, test new config creation (no existing file), test updating existing config (shows current values), test config file written with correct JSON structure
 
 ### Implementation for User Story 3
 
-- [ ] T021 [US3] Implement `run_config()` interactive flow in `src/hey_cli/config.py`: prompt for API key (show masked current value if exists), prompt for model (show current value, default `gpt-4o`), save to `~/.config/hey/config.json`, print confirmation to stderr (FR-007, FR-008)
-- [ ] T022 [US3] Wire `set config` routing in `src/hey_cli/main.py`: detect `args[0] == "set"` and `args[1] == "config"`, call `run_config()`, ignore extra arguments
+- [x] T021 [US3] Implement `run_config()` interactive flow in `src/hey_cli/config.py`: prompt for API key (show masked current value if exists), prompt for model (show current value, default `gpt-4o`), save to `~/.config/hey/config.json`, print confirmation to stderr (FR-007, FR-008)
+- [x] T022 [US3] Wire `set config` routing in `src/hey_cli/main.py`: detect `args[0] == "set"` and `args[1] == "config"`, call `run_config()`, ignore extra arguments
 
 **Checkpoint**: `hey set config` creates/updates config file interactively. Config persists across sessions.
 
@@ -128,14 +128,14 @@
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T023 [P] [US4] Write tests for shell detection in `tests/unit/test_history.py`: mock `$SHELL` env var, test zsh detection returns `~/.zsh_history`, test bash detection returns `~/.bash_history`, test unknown shell returns `None`
-- [ ] T024 [P] [US4] Write tests for tail reading in `tests/unit/test_history.py`: create temp file with 100 lines, verify only last 50 returned, test empty file returns empty list, test missing file returns empty list, test zsh timestamp prefix stripping
+- [x] T023 [P] [US4] Write tests for shell detection in `tests/unit/test_history.py`: mock `$SHELL` env var, test zsh detection returns `~/.zsh_history`, test bash detection returns `~/.bash_history`, test unknown shell returns `None`
+- [x] T024 [P] [US4] Write tests for tail reading in `tests/unit/test_history.py`: create temp file with 100 lines, verify only last 50 returned, test empty file returns empty list, test missing file returns empty list, test zsh timestamp prefix stripping
 
 ### Implementation for User Story 4
 
-- [ ] T025 [US4] Implement `get_history_path()` in `src/hey_cli/history.py`: detect shell from `$SHELL` env var, return appropriate history file path or `None`
-- [ ] T026 [US4] Implement `read_last_n_lines(filepath, n=50)` in `src/hey_cli/history.py`: binary backward-seek from end of file, read last `n` lines efficiently, strip zsh timestamp prefixes (`: 1234567890:0;`), handle `FileNotFoundError`/`PermissionError` gracefully
-- [ ] T027 [US4] Integrate history context into prompt flow in `src/hey_cli/main.py`: when `sys.stdin.isatty()` is `True`, call `get_history_path()` then `read_last_n_lines()`, prepend history as "Recent terminal context:\n" in user message
+- [x] T025 [US4] Implement `get_history_path()` in `src/hey_cli/history.py`: detect shell from `$SHELL` env var, return appropriate history file path or `None`
+- [x] T026 [US4] Implement `read_last_n_lines(filepath, n=50)` in `src/hey_cli/history.py`: binary backward-seek from end of file, read last `n` lines efficiently, strip zsh timestamp prefixes (`: 1234567890:0;`), handle `FileNotFoundError`/`PermissionError` gracefully
+- [x] T027 [US4] Integrate history context into prompt flow in `src/hey_cli/main.py`: when `sys.stdin.isatty()` is `True`, call `get_history_path()` then `read_last_n_lines()`, prepend history as "Recent terminal context:\n" in user message
 
 **Checkpoint**: All user stories functional. `hey` enriches prompts with shell history when no pipe is present.
 
@@ -145,10 +145,10 @@
 
 **Purpose**: Final validation, edge cases, and quality assurance
 
-- [ ] T028 [P] Verify all error messages match `contracts/cli-interface.md` error table in `src/hey_cli/main.py`
-- [ ] T029 [P] Verify lazy import architecture: confirm `import openai` occurs only inside prompt flow (after spinner starts), not at module level in `src/hey_cli/main.py` and `src/hey_cli/api.py`
-- [ ] T030 Run `pytest --cov=hey_cli --cov-fail-under=80` and verify coverage >= 80% across all modules
-- [ ] T031 Run quickstart.md validation: `pip install .`, `hey set config`, `hey what is 2+2`, verify end-to-end flow
+- [x] T028 [P] Verify all error messages match `contracts/cli-interface.md` error table in `src/hey_cli/main.py`
+- [x] T029 [P] Verify lazy import architecture: confirm `import openai` occurs only inside prompt flow (after spinner starts), not at module level in `src/hey_cli/main.py` and `src/hey_cli/api.py`
+- [x] T030 Run `pytest --cov=hey_cli --cov-fail-under=80` and verify coverage >= 80% across all modules
+- [x] T031 Run quickstart.md validation: `pip install .`, `hey set config`, `hey what is 2+2`, verify end-to-end flow
 
 ---
 
