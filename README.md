@@ -27,10 +27,20 @@ pipx install .
 ## Setup
 
 ```bash
-hey set config
+hey config api
 ```
 
 You'll be prompted for your [OpenAI API key](https://platform.openai.com/api-keys) and a model name (default: `gpt-4o`). Config is stored at `~/.config/hey/config.json`.
+
+### Shell integration (recommended)
+
+```bash
+hey init
+```
+
+This installs a shell hook into your `.zshrc` or `.bashrc` that captures command output (stdout/stderr, exit codes) per terminal session. Each session gets its own isolated history, so `hey` sees exactly what happened in your current tab. Old session data is automatically cleaned up after 24 hours.
+
+Without `hey init`, context falls back to basic shell history (commands only, no output).
 
 ## Usage
 
@@ -38,14 +48,16 @@ You'll be prompted for your [OpenAI API key](https://platform.openai.com/api-key
 # Ask anything
 hey how do I check disk usage
 
-# Pipe in context
+# Pipe in context — hey detects the originating command automatically
 cat error.log | hey what went wrong here
 
 # Works with any text
 git diff | hey summarize these changes
 ```
 
-When you run `hey`, it automatically includes your last 20 shell history commands as context. If you pipe input, that's used as context instead. Secrets are automatically redacted before sending to the API.
+When you pipe input, `hey` automatically detects the command that produced it (e.g. `cat error.log`) and includes both the command and its output as context.
+
+With shell integration (`hey init`), non-piped requests include your recent session history — commands, stdout, stderr, and exit codes. Each terminal tab has isolated history. Secrets are automatically redacted before sending to the API.
 
 Only the answer is printed to stdout. The loading spinner and any errors go to stderr, so `hey` works cleanly in pipelines.
 
@@ -54,8 +66,10 @@ Only the answer is printed to stdout. The loading spinner and any errors go to s
 | Command | Description |
 |---------|-------------|
 | `hey <prompt...>` | Ask a question |
-| `hey set config` | Configure API key and model |
+| `hey init` | Install shell hook for rich context |
+| `hey config api` | Configure API key and model |
 | `hey config context` | Configure context settings |
+| `hey config` | List available config subcommands |
 | `hey debug context` | Inspect context JSON (no API call) |
 
 ## Flags
@@ -72,7 +86,10 @@ Only the answer is printed to stdout. The loading spinner and any errors go to s
 ## How It Works
 
 1. Your prompt is joined from all arguments after `hey`
-2. Context is gathered (piped stdin or recent shell history)
+2. Context is gathered:
+   - **Piped input**: the originating command is detected via process tree inspection, and both the command and its output are included
+   - **No pipe + shell hook**: recent session history (commands, stdout, stderr, exit codes) from the current terminal's JSONL log
+   - **No pipe, no hook**: falls back to basic shell history (commands only)
 3. Secrets are automatically redacted (`[REDACTED]`)
 4. A spinner appears on stderr while waiting
 5. The answer is printed to stdout
@@ -103,7 +120,7 @@ Config file: `~/.config/hey/config.json`
 | `redact` | true/false | true | Enable automatic secret redaction |
 | `redact_level` | basic/aggressive | basic | `basic` catches API keys and key=value patterns; `aggressive` adds hex/base64 detection |
 
-Run `hey set config` or `hey config context` to update.
+Run `hey config api` or `hey config context` to update.
 
 ## Development
 
@@ -127,6 +144,8 @@ ruff check src/ tests/
 pip uninstall hey-cli
 rm -rf ~/.config/hey
 ```
+
+If you ran `hey init`, remove the hook block between `# >>> hey init >>>` and `# <<< hey init <<<` from your `~/.zshrc` or `~/.bashrc`.
 
 ## License
 
