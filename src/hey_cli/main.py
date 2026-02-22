@@ -1,8 +1,10 @@
+import json
+import os
 import sys
 
 from hey_cli.config import DEFAULT_CONFIG_PATH, load_config
 
-CONFIG_PATH = DEFAULT_CONFIG_PATH
+CONFIG_PATH = os.environ.get("HEY_CONFIG_PATH", DEFAULT_CONFIG_PATH)
 
 SYSTEM_PROMPT = (
     "You are a concise terminal assistant. "
@@ -10,12 +12,57 @@ SYSTEM_PROMPT = (
     "When suggesting commands, prefer the user's detected shell."
 )
 
+# Flags that take a value argument
+_VALUE_FLAGS = {"--exclude", "--exclude-file"}
+# Boolean flags
+_BOOL_FLAGS = {"--no-redact", "--no-context", "--raw", "--edit"}
+
+
+def _extract_flags(args):
+    """Extract known flags from args, return (flags_dict, remaining_args)."""
+    flags = {
+        "no_redact": False,
+        "no_context": False,
+        "raw": False,
+        "edit": False,
+        "exclude": [],
+        "exclude_file": None,
+    }
+    remaining = []
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "--no-redact":
+            flags["no_redact"] = True
+        elif arg == "--no-context":
+            flags["no_context"] = True
+        elif arg == "--raw":
+            flags["raw"] = True
+        elif arg == "--edit":
+            flags["edit"] = True
+        elif arg == "--exclude" and i + 1 < len(args):
+            i += 1
+            flags["exclude"].append(args[i])
+        elif arg == "--exclude-file" and i + 1 < len(args):
+            i += 1
+            flags["exclude_file"] = args[i]
+        else:
+            remaining.append(arg)
+        i += 1
+    return flags, remaining
+
 
 def main():
     args = sys.argv[1:]
 
     if not args:
-        print("Usage: hey <prompt...>\n       hey set config", file=sys.stderr)
+        print(
+            "Usage: hey <prompt...>\n"
+            "       hey set config\n"
+            "       hey debug context\n"
+            "       hey config context",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     if args[0] == "set" and len(args) >= 2 and args[1] == "config":
@@ -23,11 +70,83 @@ def main():
         run_config()
         return
 
-    prompt = " ".join(args)
-    _run_prompt(prompt)
+    if args[0] == "debug" and len(args) >= 2 and args[1] == "context":
+        flags, _ = _extract_flags(args[2:])
+        _run_debug_context(flags)
+        return
+
+    if args[0] == "config" and len(args) >= 2 and args[1] == "context":
+        from hey_cli.config import run_context_config
+        run_context_config(CONFIG_PATH)
+        return
+
+    flags, remaining = _extract_flags(args)
+    prompt = " ".join(remaining)
+    if not prompt:
+        print("Error: No prompt provided.", file=sys.stderr)
+        sys.exit(1)
+    _run_prompt(prompt, flags)
 
 
-def _run_prompt(prompt):
+def _run_debug_context(flags):
+    """Display context as JSON without making an API call."""
+    config = load_config(CONFIG_PATH)
+    items = _collect_and_process_context(config, flags)
+
+    if flags.get("edit"):
+        from hey_cli.context import edit_context
+        items = edit_context(items)
+
+    if flags.get("raw"):
+        print(json.dumps(items, separators=(",", ":")))
+    else:
+        print(json.dumps(items, indent=2))
+
+
+def _collect_and_process_context(config, flags):
+    """Collect, redact, and filter context items."""
+    if flags.get("no_context"):
+        return []
+
+    from hey_cli.context import collect_context
+
+    # Detect stdin: distinguish "not piped" (None) from "piped but empty" ("")
+    stdin_data = None
+    if not sys.stdin.isatty():
+        piped = sys.stdin.read()
+        stdin_data = piped.strip() if (piped and piped.strip()) else ""
+
+    items = collect_context(config, stdin_data=stdin_data)
+
+    # Redaction (applied by default unless --no-redact)
+    ctx_config = config.get("context", {})
+    if ctx_config.get("redact", True) and not flags.get("no_redact"):
+        from hey_cli.redact import redact_context
+        level = ctx_config.get("redact_level", "basic")
+        items = redact_context(items, level=level)
+
+    # Exclusions
+    exclude_patterns = list(flags.get("exclude", []))
+    if flags.get("exclude_file"):
+        from hey_cli.context import load_exclude_patterns
+        try:
+            exclude_patterns.extend(
+                load_exclude_patterns(flags["exclude_file"])
+            )
+        except FileNotFoundError:
+            print(
+                f"Error: Exclude file not found: {flags['exclude_file']}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+    if exclude_patterns:
+        from hey_cli.context import apply_exclusions
+        items = apply_exclusions(items, exclude_patterns)
+
+    return items
+
+
+def _run_prompt(prompt, flags):
     config = load_config(CONFIG_PATH)
     if not config.get("api_key"):
         print(
@@ -36,22 +155,11 @@ def _run_prompt(prompt):
         )
         sys.exit(1)
 
-    # Detect context: piped stdin takes priority, else shell history
-    context = None
-    if not sys.stdin.isatty():
-        piped = sys.stdin.read()
-        if piped and piped.strip():
-            context = piped.strip()
-    else:
-        from hey_cli.history import get_history_path, read_last_n_lines
-        history_path = get_history_path()
-        if history_path:
-            lines = read_last_n_lines(history_path, n=50)
-            if lines:
-                context = "\n".join(lines)
+    items = _collect_and_process_context(config, flags)
 
-    # Build user message with optional context
-    user_content = _build_user_message(prompt, context)
+    from hey_cli.context import format_context_message
+    context_str = format_context_message(items)
+    user_content = _build_user_message(prompt, context_str)
 
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -110,3 +218,7 @@ def _handle_api_error(exc):
     else:
         print(f"Error: {exc}", file=sys.stderr)
     sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -45,7 +45,7 @@ cat error.log | hey what went wrong here
 git diff | hey summarize these changes
 ```
 
-When you run `hey`, it automatically includes your last 50 shell history commands as context. If you pipe input, that's used as context instead.
+When you run `hey`, it automatically includes your last 20 shell history commands as context. If you pipe input, that's used as context instead. Secrets are automatically redacted before sending to the API.
 
 Only the answer is printed to stdout. The loading spinner and any errors go to stderr, so `hey` works cleanly in pipelines.
 
@@ -55,15 +55,27 @@ Only the answer is printed to stdout. The loading spinner and any errors go to s
 |---------|-------------|
 | `hey <prompt...>` | Ask a question |
 | `hey set config` | Configure API key and model |
+| `hey config context` | Configure context settings |
+| `hey debug context` | Inspect context JSON (no API call) |
 
-That's it. No other subcommands, no plugins, no session management.
+## Flags
+
+| Flag | Description |
+|------|-------------|
+| `--no-redact` | Show raw secrets (skip redaction) |
+| `--no-context` | Send prompt without any context |
+| `--exclude <pattern>` | Remove context items matching pattern |
+| `--exclude-file <path>` | Load exclude patterns from file |
+| `--edit` | Open `$EDITOR` to edit context before sending |
+| `--raw` | Output minified JSON (with `debug context`) |
 
 ## How It Works
 
 1. Your prompt is joined from all arguments after `hey`
 2. Context is gathered (piped stdin or recent shell history)
-3. A spinner appears on stderr while waiting
-4. The answer is printed to stdout
+3. Secrets are automatically redacted (`[REDACTED]`)
+4. A spinner appears on stderr while waiting
+5. The answer is printed to stdout
 
 ## Configuration
 
@@ -72,11 +84,26 @@ Config file: `~/.config/hey/config.json`
 ```json
 {
   "api_key": "sk-...",
-  "model": "gpt-4o"
+  "model": "gpt-4o",
+  "context": {
+    "history_limit": 20,
+    "mode": "auto",
+    "redact": true,
+    "redact_level": "basic"
+  }
 }
 ```
 
-Re-run `hey set config` at any time to update.
+### Context settings
+
+| Setting | Values | Default | Description |
+|---------|--------|---------|-------------|
+| `history_limit` | 1–500 | 20 | Number of shell history lines to include |
+| `mode` | auto/history/stdin | auto | Context source (`auto` uses stdin if piped, else history) |
+| `redact` | true/false | true | Enable automatic secret redaction |
+| `redact_level` | basic/aggressive | basic | `basic` catches API keys and key=value patterns; `aggressive` adds hex/base64 detection |
+
+Run `hey set config` or `hey config context` to update.
 
 ## Development
 
