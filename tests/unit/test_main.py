@@ -275,3 +275,84 @@ class TestNoContextFlag:
         captured = capsys.readouterr()
         data = json.loads(captured.out)
         assert data == []
+
+
+# --- T027: US6 — Config rename command routing tests ---
+
+
+class TestConfigApiRouting:
+    """Tests for hey config api routing (replaces hey set config)."""
+
+    def test_config_api_routes_to_run_config(self, monkeypatch, tmp_path, capsys):
+        """'hey config api' should route to run_config()."""
+        config_path = str(tmp_path / "config.json")
+        monkeypatch.setattr("hey_cli.config.DEFAULT_CONFIG_PATH", config_path)
+        monkeypatch.setattr("hey_cli.main.CONFIG_PATH", config_path)
+
+        inputs = iter(["sk-test123", "gpt-4o"])
+        monkeypatch.setattr("builtins.input", lambda prompt="": next(inputs))
+        monkeypatch.setattr("sys.stdin", MagicMock(isatty=lambda: True))
+        monkeypatch.setattr("sys.argv", ["hey", "config", "api"])
+
+        from hey_cli.main import main
+        main()
+
+        # Should have saved config
+        import json as _json
+        data = _json.loads((tmp_path / "config.json").read_text())
+        assert data["api_key"] == "sk-test123"
+
+    def test_set_config_prints_error(self, monkeypatch, tmp_path, capsys):
+        """'hey set config' should print error to stderr and exit 1."""
+        config_path = str(tmp_path / "config.json")
+        monkeypatch.setattr("hey_cli.config.DEFAULT_CONFIG_PATH", config_path)
+        monkeypatch.setattr("hey_cli.main.CONFIG_PATH", config_path)
+        monkeypatch.setattr("sys.stdin", MagicMock(isatty=lambda: True))
+        monkeypatch.setattr("sys.argv", ["hey", "set", "config"])
+
+        import sys as _sys
+        from hey_cli.main import main
+        try:
+            main()
+            assert False, "Should have called sys.exit"
+        except SystemExit as e:
+            assert e.code == 1
+
+        captured = capsys.readouterr()
+        assert "hey config api" in captured.err
+
+    def test_config_alone_prints_subcommands(self, monkeypatch, tmp_path, capsys):
+        """'hey config' alone should list available subcommands."""
+        config_path = str(tmp_path / "config.json")
+        monkeypatch.setattr("hey_cli.config.DEFAULT_CONFIG_PATH", config_path)
+        monkeypatch.setattr("hey_cli.main.CONFIG_PATH", config_path)
+        monkeypatch.setattr("sys.stdin", MagicMock(isatty=lambda: True))
+        monkeypatch.setattr("sys.argv", ["hey", "config"])
+
+        from hey_cli.main import main
+        main()
+
+        captured = capsys.readouterr()
+        output = captured.out + captured.err
+        assert "api" in output
+        assert "context" in output
+
+    def test_config_context_still_works(self, monkeypatch, tmp_path, capsys):
+        """'hey config context' should still route to run_context_config."""
+        config_path = str(tmp_path / "config.json")
+        monkeypatch.setattr("hey_cli.config.DEFAULT_CONFIG_PATH", config_path)
+        monkeypatch.setattr("hey_cli.main.CONFIG_PATH", config_path)
+        with open(config_path, "w") as f:
+            json.dump({"context": {"history_limit": 20, "mode": "auto", "redact": True, "redact_level": "basic"}}, f)
+
+        inputs = iter(["", "", "", ""])
+        monkeypatch.setattr("builtins.input", lambda prompt="": next(inputs))
+        monkeypatch.setattr("sys.stdin", MagicMock(isatty=lambda: True))
+        monkeypatch.setattr("sys.argv", ["hey", "config", "context"])
+
+        from hey_cli.main import main
+        main()
+
+        # Should not crash and config should remain valid
+        data = json.loads((tmp_path / "config.json").read_text())
+        assert "context" in data

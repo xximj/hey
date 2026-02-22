@@ -306,3 +306,94 @@ class TestManualEditingE2E:
         )
 
         assert rc != 0
+
+
+# --- T021: US3 — Session isolation integration test ---
+
+
+class TestSessionIsolationE2E:
+    """Integration test for session-scoped context isolation."""
+
+    def test_collect_context_only_returns_active_session(self, tmp_path):
+        """Setting HEY_SESSION_ID returns only that session's entries."""
+        sessions_dir = tmp_path / ".config" / "hey" / "sessions"
+        sessions_dir.mkdir(parents=True)
+
+        # Create two session files
+        with open(str(sessions_dir / "session-aaa.jsonl"), "w") as f:
+            f.write('{"cmd":"git status","ts":"26-02-22-15:00:00","exit":0,"cwd":"/a","duration":1}\n')
+
+        with open(str(sessions_dir / "session-bbb.jsonl"), "w") as f:
+            f.write('{"cmd":"npm test","ts":"26-02-22-15:00:00","exit":1,"cwd":"/b","duration":5}\n')
+
+        config_path = str(tmp_path / "config.json")
+        with open(config_path, "w") as f:
+            json.dump({"context": {"mode": "history"}}, f)
+
+        # Set active session to AAA
+        env = {
+            "HEY_CONFIG_PATH": config_path,
+            "HEY_SESSION_ID": "session-aaa",
+            "HOME": str(tmp_path),
+        }
+        stdout, stderr, rc = _run_hey(["debug", "context"], env_override=env)
+
+        assert rc == 0
+        data = json.loads(stdout)
+        cmds = [item.get("command", item.get("content", "")) for item in data]
+        assert "git status" in cmds
+        assert "npm test" not in cmds
+
+
+# --- T026: US5 — Non-piped context includes session history ---
+
+
+class TestNonPipedContextE2E:
+    """Integration test for non-piped request including session history."""
+
+    def test_non_piped_includes_session_history(self, tmp_path):
+        """Non-piped hey debug context includes session JSONL entries."""
+        sessions_dir = tmp_path / ".config" / "hey" / "sessions"
+        sessions_dir.mkdir(parents=True)
+
+        # Create a session file with entries
+        with open(str(sessions_dir / "my-session.jsonl"), "w") as f:
+            f.write('{"cmd":"make build","ts":"26-02-22-15:00:00","exit":2,"cwd":"/proj","duration":10,"stderr":"error: undefined"}\n')
+            f.write('{"cmd":"git diff","ts":"26-02-22-15:01:00","exit":0,"cwd":"/proj","duration":1}\n')
+
+        config_path = str(tmp_path / "config.json")
+        with open(config_path, "w") as f:
+            # Use history mode explicitly since subprocess stdin is not a tty
+            json.dump({"context": {"mode": "history"}}, f)
+
+        env = {
+            "HEY_CONFIG_PATH": config_path,
+            "HEY_SESSION_ID": "my-session",
+            "HOME": str(tmp_path),
+        }
+        stdout, stderr, rc = _run_hey(["debug", "context"], env_override=env)
+
+        assert rc == 0
+        data = json.loads(stdout)
+        assert len(data) == 2
+        # Entries should be in reverse order (newest first)
+        assert data[0].get("command") == "git diff"
+        assert data[1].get("command") == "make build"
+        # Check exit_code and content are present
+        assert data[1].get("exit_code") == 2
+
+    def test_non_piped_no_session_shows_hint(self, tmp_path):
+        """Request in history mode without HEY_SESSION_ID shows hint on stderr."""
+        config_path = str(tmp_path / "config.json")
+        with open(config_path, "w") as f:
+            json.dump({"context": {"mode": "history"}}, f)
+
+        env = {
+            "HEY_CONFIG_PATH": config_path,
+            "HOME": str(tmp_path),
+        }
+        # No HEY_SESSION_ID, no legacy shell history → empty items → hint
+        stdout, stderr, rc = _run_hey(["debug", "context"], env_override=env)
+
+        assert rc == 0
+        assert "hey init" in stderr

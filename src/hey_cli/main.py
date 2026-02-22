@@ -58,26 +58,48 @@ def main():
     if not args:
         print(
             "Usage: hey <prompt...>\n"
-            "       hey set config\n"
+            "       hey config api\n"
+            "       hey config context\n"
             "       hey debug context\n"
-            "       hey config context",
+            "       hey init",
             file=sys.stderr,
         )
         sys.exit(1)
 
-    if args[0] == "set" and len(args) >= 2 and args[1] == "config":
-        from hey_cli.config import run_config
-        run_config()
+    if args[0] == "init":
+        from hey_cli.init_cmd import run_init
+        run_init()
         return
 
-    if args[0] == "debug" and len(args) >= 2 and args[1] == "context":
-        flags, _ = _extract_flags(args[2:])
-        _run_debug_context(flags)
+    if args[0] == "config" and len(args) >= 2 and args[1] == "api":
+        from hey_cli.config import run_config
+        run_config()
         return
 
     if args[0] == "config" and len(args) >= 2 and args[1] == "context":
         from hey_cli.config import run_context_config
         run_context_config(CONFIG_PATH)
+        return
+
+    if args[0] == "config" and len(args) == 1:
+        print(
+            "Available subcommands:\n"
+            "  hey config api       Configure API key and model\n"
+            "  hey config context   Configure context settings",
+            file=sys.stderr,
+        )
+        return
+
+    if args[0] == "set":
+        print(
+            'Unknown command. Did you mean "hey config api"?',
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    if args[0] == "debug" and len(args) >= 2 and args[1] == "context":
+        flags, _ = _extract_flags(args[2:])
+        _run_debug_context(flags)
         return
 
     flags, remaining = _extract_flags(args)
@@ -118,6 +140,18 @@ def _collect_and_process_context(config, flags):
 
     items = collect_context(config, stdin_data=stdin_data)
 
+    # Hint if no session hook and trying to use history
+    if not items:
+        ctx_config = config.get("context", {})
+        mode = ctx_config.get("mode", "auto")
+        if mode in ("auto", "history"):
+            from hey_cli.history import get_active_session_id
+            if not get_active_session_id():
+                print(
+                    'hint: Run "hey init" to set up shell integration for rich context.',
+                    file=sys.stderr,
+                )
+
     # Redaction (applied by default unless --no-redact)
     ctx_config = config.get("context", {})
     if ctx_config.get("redact", True) and not flags.get("no_redact"):
@@ -150,7 +184,7 @@ def _run_prompt(prompt, flags):
     config = load_config(CONFIG_PATH)
     if not config.get("api_key"):
         print(
-            'Error: No API key configured. Run "hey set config" to set up.',
+            'Error: No API key configured. Run "hey config api" to set up.',
             file=sys.stderr,
         )
         sys.exit(1)
@@ -205,7 +239,7 @@ def _handle_api_error(exc):
 
     if isinstance(exc, AuthenticationError):
         print(
-            'Error: Invalid API key. Run "hey set config" to update it.',
+            'Error: Invalid API key. Run "hey config api" to update it.',
             file=sys.stderr,
         )
     elif isinstance(exc, APIConnectionError):

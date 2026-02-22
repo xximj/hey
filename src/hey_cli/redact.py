@@ -132,7 +132,7 @@ def redact(text, level="basic"):
 
 
 def redact_context(items, level="basic"):
-    """Apply redaction to each context item's content.
+    """Apply redaction to each context item's content and command fields.
 
     Returns a new list; original items are not mutated.
     Items whose content becomes empty or fully redacted are preserved
@@ -145,5 +145,8 @@ def redact_context(items, level="basic"):
         # If content is empty or only whitespace after redaction, preserve as [REDACTED]
         if not new_item["content"].strip():
             new_item["content"] = "[REDACTED]"
+        # Also redact the command field if present
+        if "command" in new_item and new_item["command"]:
+            new_item["command"] = redact(new_item["command"], level=level)
         result.append(new_item)
     return result

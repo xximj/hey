@@ -422,3 +422,79 @@ class TestRedactContext:
         assert len(result) == 3
         for item in result:
             assert item["content"] == "[REDACTED]"
+
+
+# ---------------------------------------------------------------------------
+# T031: Redaction of stdout/stderr in rich history items (US2)
+# ---------------------------------------------------------------------------
+
+
+class TestRedactStdoutStderr:
+    """Tests for redacting secrets in stdout/stderr content of history items."""
+
+    def test_api_key_in_stderr_redacted(self):
+        """API key appearing in command stderr output is redacted."""
+        items = [{
+            "type": "history",
+            "command": "pip install foo",
+            "content": "stderr: error: sk-proj-abc123def456ghi789jkl012mno345",
+            "time": "26-02-22-15:00:00",
+            "exit_code": 1,
+        }]
+        result = redact_context(items, level="basic")
+        assert "sk-proj-abc123def456ghi789jkl012mno345" not in result[0]["content"]
+        assert "[REDACTED]" in result[0]["content"]
+
+    def test_password_in_stdout_redacted(self):
+        """Config password in stdout is redacted."""
+        items = [{
+            "type": "history",
+            "command": "cat config.ini",
+            "content": "stdout: password=hunter2\nstderr: ",
+            "time": "26-02-22-15:00:00",
+            "exit_code": 0,
+        }]
+        result = redact_context(items, level="basic")
+        assert "hunter2" not in result[0]["content"]
+        assert "[REDACTED]" in result[0]["content"]
+
+    def test_command_field_with_secret_redacted(self):
+        """Secret in command field (e.g. inline password) is redacted."""
+        items = [{
+            "type": "history",
+            "command": "export MY_API_KEY=supersecret123",
+            "content": "stdout: done",
+            "time": "26-02-22-15:00:00",
+            "exit_code": 0,
+        }]
+        result = redact_context(items, level="basic")
+        assert "supersecret123" not in result[0]["command"]
+        assert "[REDACTED]" in result[0]["command"]
+        # Content should remain intact (no secrets there)
+        assert result[0]["content"] == "stdout: done"
+
+    def test_secrets_in_both_content_and_command_redacted(self):
+        """Secrets in both content and command fields are redacted."""
+        items = [{
+            "type": "history",
+            "command": "curl -H 'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abc123'",
+            "content": "stderr: AKIAIOSFODNN7EXAMPLE leaked",
+            "time": "26-02-22-15:00:00",
+            "exit_code": 1,
+        }]
+        result = redact_context(items, level="basic")
+        assert "eyJhbGciOiJIUzI1NiJ9" not in result[0]["command"]
+        assert "AKIAIOSFODNN7EXAMPLE" not in result[0]["content"]
+
+    def test_nonsecret_stdout_stderr_unchanged(self):
+        """Normal stdout/stderr content passes through unchanged."""
+        items = [{
+            "type": "history",
+            "command": "git status",
+            "content": "stdout: On branch main\nstderr: ",
+            "time": "26-02-22-15:00:00",
+            "exit_code": 0,
+        }]
+        result = redact_context(items, level="basic")
+        assert result[0]["content"] == "stdout: On branch main\nstderr: "
+        assert result[0]["command"] == "git status"

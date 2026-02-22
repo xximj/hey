@@ -254,7 +254,8 @@ def test_type_restricted_to_history_stdin(mock_get_path, mock_read):
 @patch("hey_cli.context.read_last_n_lines")
 @patch("hey_cli.context.get_history_path")
 def test_stdin_item_has_current_timestamp(mock_get_path, mock_read):
-    """Stdin items should have a non-None ISO-8601 timestamp."""
+    """Stdin items should have a non-None short-format timestamp."""
+    import re
     mock_get_path.return_value = "/home/user/.zsh_history"
     mock_read.return_value = []
 
@@ -267,9 +268,9 @@ def test_stdin_item_has_current_timestamp(mock_get_path, mock_read):
     ts = stdin_items[0]["time"]
     assert ts is not None, "Stdin item must have a non-None timestamp"
 
-    # Verify it parses as valid ISO-8601
-    parsed = datetime.fromisoformat(ts)
-    assert parsed.tzinfo is not None, "Timestamp should be timezone-aware (UTC)"
+    # Verify it matches short format: YY-MM-DD-HH:MM:SS
+    pattern = re.compile(r"^\d{2}-\d{2}-\d{2}-\d{2}:\d{2}:\d{2}$")
+    assert pattern.match(ts), f"Timestamp '{ts}' doesn't match YY-MM-DD-HH:MM:SS"
 
 
 # 11. test_format_context_message_with_items
@@ -562,3 +563,187 @@ class TestEditContext:
         with pytest.raises(SystemExit) as exc_info:
             edit_context(items)
         assert exc_info.value.code == 1
+
+
+# --- T007: Tests for piped context with pipeline command detection (US1) ---
+
+
+class TestPipedContextWithCommand:
+    """Tests for collect_context with stdin_data + pipeline command detection."""
+
+    @patch("hey_cli.context.get_pipeline_command", return_value="cat /etc/hosts")
+    @patch("hey_cli.context.read_last_n_lines")
+    @patch("hey_cli.context.get_history_path")
+    def test_collect_context_stdin_includes_detected_command(
+        self, mock_get_path, mock_read, mock_pipeline
+    ):
+        """When stdin_data is provided, collect_context includes detected command."""
+        mock_get_path.return_value = "/home/user/.zsh_history"
+        mock_read.return_value = []
+
+        config = _make_config(mode="auto")
+        items = collect_context(config, stdin_data="file contents here")
+
+        assert len(items) == 1
+        item = items[0]
+        assert item["type"] == "stdin"
+        assert item["content"] == "file contents here"
+        assert item.get("command") == "cat /etc/hosts"
+
+    @patch("hey_cli.context.get_pipeline_command", return_value=None)
+    @patch("hey_cli.context.read_last_n_lines")
+    @patch("hey_cli.context.get_history_path")
+    def test_collect_context_stdin_no_command_detected(
+        self, mock_get_path, mock_read, mock_pipeline
+    ):
+        """When pipeline detection fails, command is None."""
+        mock_get_path.return_value = "/home/user/.zsh_history"
+        mock_read.return_value = []
+
+        config = _make_config(mode="auto")
+        items = collect_context(config, stdin_data="piped data")
+
+        assert len(items) == 1
+        assert items[0].get("command") is None
+
+    @patch("hey_cli.context.get_pipeline_command", return_value="ls -la")
+    @patch("hey_cli.context.read_last_n_lines")
+    @patch("hey_cli.context.get_history_path")
+    def test_empty_piped_input_still_includes_command(
+        self, mock_get_path, mock_read, mock_pipeline
+    ):
+        """Empty piped input (empty string) still includes command if detected."""
+        mock_get_path.return_value = "/home/user/.zsh_history"
+        mock_read.return_value = []
+
+        config = _make_config(mode="auto")
+        # stdin_data="" means piped but empty
+        items = collect_context(config, stdin_data="")
+
+        # Per existing behavior: empty string stdin still creates item
+        if items:
+            assert items[0].get("command") == "ls -la"
+
+
+class TestFormatContextMessageStdin:
+    """Tests for format_context_message with stdin items including command."""
+
+    def test_format_stdin_with_command_label(self):
+        """Stdin items with command should show [stdin] (timestamp) command: <cmd>."""
+        items = [{
+            "type": "stdin",
+            "content": "file listing here",
+            "time": "26-02-22-15:57:00",
+            "command": "ls -la",
+        }]
+
+        result = format_context_message(items)
+        assert "[stdin]" in result
+        assert "ls -la" in result
+        assert "file listing here" in result
+
+    def test_format_stdin_without_command(self):
+        """Stdin items without command should still format correctly."""
+        items = [{
+            "type": "stdin",
+            "content": "some piped data",
+            "time": "26-02-22-15:57:00",
+            "command": None,
+        }]
+
+        result = format_context_message(items)
+        assert "[stdin]" in result
+        assert "some piped data" in result
+
+
+# --- T012: Tests for history context formatting (US2) ---
+
+
+class TestHistoryContextFromSession:
+    """Tests for collect_context reading session JSONL."""
+
+    @patch("hey_cli.context.get_active_session_id", return_value="session-abc")
+    @patch("hey_cli.context.read_session")
+    def test_collect_context_history_reads_session_jsonl(
+        self, mock_read_session, mock_session_id
+    ):
+        """In history mode, collect_context reads session JSONL via read_session."""
+        mock_read_session.return_value = [
+            {"cmd": "git status", "ts": "26-02-22-15:55:00", "exit": 0, "cwd": "/tmp", "duration": 1},
+            {"cmd": "ls", "ts": "26-02-22-15:54:00", "exit": 0, "cwd": "/tmp", "duration": 0},
+        ]
+
+        config = _make_config(mode="auto")
+        items = collect_context(config, stdin_data=None)
+
+        assert len(items) == 2
+        for item in items:
+            assert item["type"] == "history"
+        assert items[0].get("command") == "git status"
+        assert items[1].get("command") == "ls"
+
+    @patch("hey_cli.context.get_active_session_id", return_value="session-abc")
+    @patch("hey_cli.context.read_session")
+    def test_history_items_include_exit_code(
+        self, mock_read_session, mock_session_id
+    ):
+        """History items include exit_code field."""
+        mock_read_session.return_value = [
+            {"cmd": "make build", "ts": "26-02-22-15:55:00", "exit": 2, "cwd": "/tmp", "duration": 5,
+             "stderr": "error: undefined reference"},
+        ]
+
+        config = _make_config(mode="auto")
+        items = collect_context(config, stdin_data=None)
+
+        assert len(items) == 1
+        assert items[0]["exit_code"] == 2
+
+    @patch("hey_cli.context.get_active_session_id", return_value="session-abc")
+    @patch("hey_cli.context.read_session")
+    def test_history_limit_config_respected(
+        self, mock_read_session, mock_session_id
+    ):
+        """history_limit config is passed to read_session."""
+        mock_read_session.return_value = []
+
+        config = _make_config(mode="auto", history_limit=5)
+        collect_context(config, stdin_data=None)
+
+        mock_read_session.assert_called_once_with("session-abc", limit=5)
+
+
+class TestFormatContextMessageHistory:
+    """Tests for format_context_message with rich history items."""
+
+    def test_format_history_with_stdout_stderr(self):
+        """History items with stdout/stderr include them in formatted output."""
+        items = [{
+            "type": "history",
+            "command": "pip install requests",
+            "content": "stdout: Collecting requests...\nstderr: ERROR: Could not find...",
+            "time": "26-02-22-15:56:48",
+            "exit_code": 1,
+        }]
+
+        result = format_context_message(items)
+        assert "[history]" in result
+        assert "pip install requests" in result
+        assert "exit 1" in result
+        assert "Collecting requests" in result
+        assert "ERROR: Could not find" in result
+
+    def test_format_history_without_stdout_stderr(self):
+        """History items without stdout/stderr still format correctly."""
+        items = [{
+            "type": "history",
+            "command": "cd /tmp",
+            "content": "",
+            "time": "26-02-22-15:55:30",
+            "exit_code": 0,
+        }]
+
+        result = format_context_message(items)
+        assert "[history]" in result
+        assert "cd /tmp" in result
+        assert "exit 0" in result

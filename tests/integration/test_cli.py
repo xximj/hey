@@ -71,7 +71,7 @@ def test_missing_config_shows_error(monkeypatch, capsys, tmp_path):
     assert exc_info.value.code == 1
 
     captured = capsys.readouterr()
-    assert "hey set config" in captured.err
+    assert "hey config api" in captured.err
 
 
 # --- Render integration tests ---
@@ -143,3 +143,88 @@ def test_terminal_output_has_ansi_codes(
     assert "\x1b[1m" in captured.out  # bold ANSI code
     assert "Heading" in captured.out
     assert "##" not in captured.out
+
+
+# --- T032: Integration tests for hey init, hey config api, hey config ---
+
+
+class TestInitCommandE2E:
+    """Integration tests for hey init shell hook installation."""
+
+    def test_init_produces_output(self, monkeypatch, capsys, tmp_path):
+        """hey init produces shell hook output on stderr."""
+        monkeypatch.setenv("SHELL", "/bin/zsh")
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setattr("sys.argv", ["hey", "init"])
+
+        from hey_cli.main import main
+        main()
+
+        captured = capsys.readouterr()
+        # Should output instructions about sourcing the shell config
+        output = captured.out + captured.err
+        assert "hey init" in output or "hook" in output.lower() or "zsh" in output.lower()
+
+    def test_init_creates_sessions_dir(self, monkeypatch, capsys, tmp_path):
+        """hey init creates the sessions directory."""
+        monkeypatch.setenv("SHELL", "/bin/zsh")
+        monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setattr("sys.argv", ["hey", "init"])
+
+        from hey_cli.main import main
+        main()
+
+        import os
+        sessions_dir = os.path.join(str(tmp_path), ".config", "hey", "sessions")
+        assert os.path.isdir(sessions_dir)
+
+
+class TestConfigApiE2E:
+    """Integration tests for hey config api command."""
+
+    def test_config_api_interactive_flow(self, monkeypatch, capsys, tmp_path):
+        """hey config api runs the interactive config flow."""
+        config_path = str(tmp_path / "config.json")
+        monkeypatch.setattr("hey_cli.config.DEFAULT_CONFIG_PATH", config_path)
+        monkeypatch.setattr("hey_cli.main.CONFIG_PATH", config_path)
+
+        inputs = iter(["sk-test-key", "gpt-4o-mini"])
+        monkeypatch.setattr("builtins.input", lambda prompt="": next(inputs))
+        monkeypatch.setattr("sys.argv", ["hey", "config", "api"])
+
+        from hey_cli.main import main
+        main()
+
+        data = json.loads((tmp_path / "config.json").read_text())
+        assert data["api_key"] == "sk-test-key"
+        assert data["model"] == "gpt-4o-mini"
+
+    def test_config_subcommand_list(self, monkeypatch, capsys, tmp_path):
+        """hey config without subcommand lists available subcommands."""
+        config_path = str(tmp_path / "config.json")
+        monkeypatch.setattr("hey_cli.config.DEFAULT_CONFIG_PATH", config_path)
+        monkeypatch.setattr("hey_cli.main.CONFIG_PATH", config_path)
+        monkeypatch.setattr("sys.argv", ["hey", "config"])
+
+        from hey_cli.main import main
+        main()
+
+        captured = capsys.readouterr()
+        output = captured.out + captured.err
+        assert "api" in output
+        assert "context" in output
+
+    def test_set_config_shows_deprecation_error(self, monkeypatch, capsys, tmp_path):
+        """hey set config shows an error suggesting hey config api."""
+        config_path = str(tmp_path / "config.json")
+        monkeypatch.setattr("hey_cli.config.DEFAULT_CONFIG_PATH", config_path)
+        monkeypatch.setattr("hey_cli.main.CONFIG_PATH", config_path)
+        monkeypatch.setattr("sys.argv", ["hey", "set", "config"])
+
+        from hey_cli.main import main
+        with pytest.raises(SystemExit) as exc_info:
+            main()
+        assert exc_info.value.code == 1
+
+        captured = capsys.readouterr()
+        assert "hey config api" in captured.err
