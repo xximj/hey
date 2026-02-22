@@ -23,6 +23,7 @@ cd src [ONLY COMMANDS FOR ACTIVE TECHNOLOGIES][ONLY COMMANDS FOR ACTIVE TECHNOLO
 Python 3.10+: Follow standard conventions
 
 ## Recent Changes
+- 003-refine-heading-render: Added Python 3.10+ (existing project) + None new
 - 002-terminal-markdown-render: Added Python 3.10+ (existing project) + None new (FR-012 — stdlib only)
 
 - 001-hey-terminal-cli: Added Python 3.10+ + `openai>=2.0.0` (sole external runtime dependency)

@@ -3,7 +3,6 @@ from unittest.mock import MagicMock
 from hey_cli.render import _use_ansi, _inline, render
 
 _BOLD = "\x1b[1m"
-_ITALIC = "\x1b[3m"
 _DIM = "\x1b[2m"
 _REVERSE = "\x1b[7m"
 _RESET = "\x1b[0m"
@@ -55,8 +54,15 @@ def test_inline_bold():
 
 def test_inline_italic():
     result = _inline("this is *italic* text", True)
-    assert f"{_ITALIC}italic{_RESET}" in result
-    assert result.count("*") == 0
+    assert result == "this is *italic* text"
+    assert "\x1b" not in result
+
+
+def test_bold_and_italic_coexistence():
+    result = _inline("**bold** and *italic*", True)
+    assert f"{_BOLD}bold{_RESET}" in result
+    assert "*italic*" in result
+    assert "\x1b[3m" not in result
 
 
 def test_inline_code():
@@ -89,36 +95,93 @@ def test_heading_h1(monkeypatch):
     monkeypatch.setenv("FORCE_COLOR", "1")
     monkeypatch.delenv("NO_COLOR", raising=False)
     result = render("# Main Title")
-    assert _BOLD in result
-    assert "Main Title" in result
-    assert "#" not in result.replace(_BOLD, "").replace(_RESET, "")
+    lines = result.split("\n")
+    assert _BOLD in lines[0]
+    assert "# Main Title" in result
+    assert "═" * len("# Main Title") == lines[1]
 
 
 def test_heading_h2(monkeypatch):
     monkeypatch.setenv("FORCE_COLOR", "1")
     monkeypatch.delenv("NO_COLOR", raising=False)
     result = render("## Sub Heading")
-    assert _BOLD in result
-    assert "Sub Heading" in result
+    lines = result.split("\n")
+    assert _BOLD in lines[0]
+    assert "## Sub Heading" in result
+    assert "─" * len("## Sub Heading") == lines[1]
 
 
 def test_heading_h3(monkeypatch):
     monkeypatch.setenv("FORCE_COLOR", "1")
     monkeypatch.delenv("NO_COLOR", raising=False)
     result = render("### Third Level")
-    assert _BOLD in result
-    assert "Third Level" in result
+    lines = result.split("\n")
+    assert _BOLD in lines[0]
+    assert "### Third Level" in result
+    assert "─" * len("### Third Level") == lines[1]
 
 
-def test_heading_blank_line_before(monkeypatch):
+def test_heading_no_blank_line_before(monkeypatch):
     monkeypatch.setenv("FORCE_COLOR", "1")
     monkeypatch.delenv("NO_COLOR", raising=False)
     result = render("Some text\n## Heading")
     lines = result.split("\n")
-    # Should have blank line before heading
+    # First line is body text, second is heading (no blank line between)
+    assert lines[0] == "Some text"
     heading_idx = next(i for i, line in enumerate(lines) if "Heading" in line)
-    assert heading_idx > 0
-    assert lines[heading_idx - 1] == ""
+    assert heading_idx == 1
+    # Underline follows heading
+    assert "─" in lines[2]
+
+
+def test_heading_first_line_no_leading_blank(monkeypatch):
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    result = render("# First Line Heading")
+    lines = result.split("\n")
+    assert "# First Line Heading" in lines[0]
+    assert lines[1] == "═" * len("# First Line Heading")
+
+
+def test_heading_consecutive_each_get_underline(monkeypatch):
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    result = render("# Title\n## Subtitle")
+    lines = result.split("\n")
+    assert "# Title" in lines[0]
+    assert lines[1] == "═" * len("# Title")
+    assert "## Subtitle" in lines[2]
+    assert lines[3] == "─" * len("## Subtitle")
+
+
+def test_heading_h4_single_line_underline(monkeypatch):
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    result = render("#### Note")
+    lines = result.split("\n")
+    assert "#### Note" in lines[0]
+    assert lines[1] == "─" * len("#### Note")
+
+
+def test_heading_underline_length_matches_text(monkeypatch):
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    result = render("# Getting Started")
+    lines = result.split("\n")
+    expected_len = len("# Getting Started")
+    assert len(lines[1]) == expected_len
+    assert lines[1] == "═" * expected_len
+
+
+def test_heading_piped_no_ansi(monkeypatch):
+    monkeypatch.delenv("FORCE_COLOR", raising=False)
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setattr("sys.stdout", io.StringIO())
+    result = render("# Piped Heading")
+    lines = result.split("\n")
+    assert lines[0] == "# Piped Heading"
+    assert lines[1] == "═" * len("# Piped Heading")
+    assert "\x1b" not in result
 
 
 def test_heading_with_inline_bold(monkeypatch):

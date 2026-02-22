@@ -5,13 +5,11 @@ import re
 import sys
 
 _BOLD = "\x1b[1m"
-_ITALIC = "\x1b[3m"
 _DIM = "\x1b[2m"
 _REVERSE = "\x1b[7m"
 _RESET = "\x1b[0m"
 
 _RE_BOLD = re.compile(r"\*\*(.+?)\*\*")
-_RE_ITALIC = re.compile(r"\*(.+?)\*")
 _RE_CODE = re.compile(r"`(.+?)`")
 
 
@@ -31,11 +29,9 @@ def _use_ansi(stream=None):
 def _inline(line, use_ansi):
     if use_ansi:
         line = _RE_BOLD.sub(lambda m: _BOLD + m.group(1) + _RESET, line)
-        line = _RE_ITALIC.sub(lambda m: _ITALIC + m.group(1) + _RESET, line)
         line = _RE_CODE.sub(lambda m: _REVERSE + m.group(1) + _RESET, line)
     else:
         line = _RE_BOLD.sub(r"\1", line)
-        line = _RE_ITALIC.sub(r"\1", line)
         line = _RE_CODE.sub(r"\1", line)
     return line
 
@@ -70,12 +66,15 @@ def render(text):
         # Heading
         m = re.match(r"^(#{1,4}) (.+)", line)
         if m:
-            heading_text = _inline(m.group(2), use_ansi)
+            prefix = m.group(1)
+            content = _inline(m.group(2), use_ansi)
+            visible_len = len(prefix) + 1 + len(m.group(2))
             if use_ansi:
-                heading_text = _BOLD + heading_text + _RESET
-            if out:
-                out.append("")
-            out.append(heading_text)
+                out.append(f"{_BOLD}{prefix} {content}{_RESET}")
+            else:
+                out.append(f"{prefix} {content}")
+            underline_char = "═" if prefix == "#" else "─"
+            out.append(underline_char * visible_len)
             continue
 
         # Unordered list
